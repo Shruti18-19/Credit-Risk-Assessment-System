@@ -1,0 +1,1045 @@
+================================================================================
+                     CRADIX — AI-POWERED SMART BANKING SYSTEM
+                         COMPLETE PROJECT EXPLANATION
+================================================================================
+
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+Cradix (tagline: "Credit Decoded. Decisions Explained.") is a full-stack web
+banking application that integrates Artificial Intelligence into the loan
+approval process. It is built using Python (Flask) on the backend, MongoDB as
+the database, and a Machine Learning model (scikit-learn) for credit risk
+prediction.
+
+The core idea is simple but powerful: when a user applies for a loan, an AI
+model analyses their financial profile and produces a RECOMMENDATION (approve
+or reject) along with an explainability report (powered by SHAP). However, the
+AI does NOT make the final decision. A human bank administrator reviews the AI
+recommendation, sees the explanation and risk factors, and then manually
+approves or rejects the loan with a written remark/reason. This ensures
+regulatory compliance, fairness, and human oversight in financial decisions.
+
+The system also provides standard banking features such as user registration,
+KYC verification, account balance management, EMI payments, peer-to-peer money
+transfers, transaction history, and a real-time notification system.
+
+
+================================================================================
+2. TECHNOLOGIES USED
+================================================================================
+
+Backend:
+  - Python 3.10+          — Core programming language
+  - Flask 3.1.3           — Lightweight web framework for routing & templating
+  - PyMongo 4.16.0        — MongoDB driver for Python
+  - Werkzeug 3.1.5        — WSGI utility library (file uploads, security)
+
+Machine Learning & Explainability:
+  - scikit-learn 1.8.0    — ML library (trained classification model)
+  - SHAP 0.50.0           — SHapley Additive exPlanations (AI explainability)
+  - joblib 1.5.3          — Model serialisation (loading .pkl files)
+  - pandas 3.0.0          — Data manipulation and feature engineering
+  - numpy 2.3.0           — Numerical operations
+
+Background Tasks:
+  - APScheduler 3.11.2    — Background job scheduler for automatic EMI checks
+
+Frontend:
+  - HTML5 / CSS3          — Page structure and styling
+  - JavaScript (ES6)      — Frontend interactivity and dynamic behaviour
+  - Bootstrap 5.3         — Responsive UI framework (dark-themed design)
+
+Database:
+  - MongoDB               — NoSQL document database (stores all application data)
+
+
+================================================================================
+3. FOLDER AND FILE STRUCTURE (COMPLETE)
+================================================================================
+
+Imodel Anti/                        <-- Project Root
+│
+├── app.py                          <-- Main Flask application (952 lines)
+│                                       Contains ALL route definitions, app config,
+│                                       database initialisation, and application startup.
+│
+├── requirements.txt                <-- Python package dependencies (9 packages)
+│
+├── reset_db.py                     <-- Database reset utility script
+│                                       Drops the entire database and recreates it fresh
+│                                       with a bank account (₹100 Crore) and admin user.
+│
+├── fix_admin.py                    <-- Admin account repair script
+│                                       Deletes and recreates the admin user if there
+│                                       are login issues.
+│
+├── README.md                       <-- Project documentation (326 lines)
+│
+├── Image.png                       <-- Project reference image
+│
+├── project_explanation.txt         <-- THIS FILE — Full project explanation
+│
+├── model/                          <-- Trained ML model files
+│   ├── model.pkl                   <-- Serialised trained classifier (~17.5 MB)
+│   │                                   A scikit-learn Pipeline containing a
+│   │                                   preprocessor + classifier (e.g., Random Forest
+│   │                                   or Gradient Boosting). Predicts whether a loan
+│   │                                   applicant is likely to default.
+│   │
+│   └── preprocessor.pkl            <-- Data preprocessor (~5 KB)
+│                                       Handles feature encoding/scaling before model
+│                                       input. Used for SHAP explanations separately.
+│
+├── Manual Model/                   <-- Model training resources
+│   ├── creditriskModel.ipynb       <-- Jupyter Notebook documenting the entire ML
+│   │                                   training process — data loading, EDA, feature
+│   │                                   engineering, model training, evaluation, and
+│   │                                   model export.
+│   │
+│   ├── train.csv                   <-- Training dataset (~4.6 MB)
+│   ├── test.csv                    <-- Test/validation dataset (~1.1 MB)
+│   ├── model.pkl                   <-- Copy of the trained model
+│   └── preprocessor.pkl            <-- Copy of the preprocessor
+│
+├── utils/                          <-- Utility modules (backend logic)
+│   ├── __init__.py                 <-- Package initialiser
+│   ├── auth_utils.py               <-- Authentication utilities (88 lines)
+│   ├── model_utils.py              <-- ML model utilities (262 lines)
+│   ├── transaction_utils.py        <-- Financial transaction utilities (196 lines)
+│   ├── notification_utils.py       <-- Notification system utilities (45 lines)
+│   └── scheduler_utils.py          <-- Background EMI scheduler (91 lines)
+│
+├── templates/                      <-- Jinja2 HTML templates
+│   ├── base.html                   <-- Base layout template (common structure)
+│   ├── login.html                  <-- Login page (User/Admin role selector)
+│   ├── register.html               <-- User registration page
+│   ├── forgot_password.html        <-- Forgot password form
+│   ├── reset_password.html         <-- Password reset form (token-based)
+│   ├── user_dashboard.html         <-- User dashboard (~35 KB, feature-rich)
+│   ├── bank_dashboard.html         <-- Admin/Bank dashboard (~17 KB)
+│   └── profile.html                <-- User profile and settings page
+│
+└── static/                         <-- Static assets
+    ├── css/
+    │   └── style.css               <-- Global stylesheet (dark theme)
+    ├── js/
+    │   └── app.js                  <-- Frontend JavaScript (interactions, modals)
+    └── uploads/                    <-- Directory for KYC photo uploads
+
+
+================================================================================
+4. DETAILED FILE-BY-FILE EXPLANATION
+================================================================================
+
+--------------------------------------------------------------------------------
+4.1  app.py — Main Flask Application (952 lines)
+--------------------------------------------------------------------------------
+This is the heart of the project. It contains:
+
+  A) APP CONFIGURATION (Lines 1–93)
+     - Imports all dependencies and utility modules
+     - Creates the Flask app instance
+     - Sets secret key (for session security), upload folder, max file size
+     - Connects to MongoDB (database: "credit_risk_db")
+     - init_db() function creates the bank account (₹100 Crore starting
+       balance) and default admin user on first run
+     - Creates unique indexes on account_number and email fields
+
+  B) TEMPLATE CONTEXT PROCESSOR (Lines 95–102)
+     - Injects the unread notification count into every template automatically
+     - This allows the notification bell badge to show on all pages
+
+  C) AUTHENTICATION ROUTES (Lines 105–300)
+
+     / (index)
+       → Redirects to admin or user dashboard if logged in, otherwise to login
+
+     /login (GET/POST)
+       → Accepts email OR account number as identifier
+       → Validates password using PBKDF2-HMAC-SHA256
+       → Enforces role-based access (user cannot login as admin and vice versa)
+       → Sets session variables: account_number, name, role
+
+     /register (GET/POST)
+       → Validates name (min 2 chars), email format, phone (Indian 10-digit),
+         password strength (min 8, 1 upper, 1 lower, 1 digit)
+       → Checks for duplicate email
+       → Generates unique account number (format: CRX + 8 hex chars)
+       → Assigns a random starting balance between ₹500 and ₹4,000
+       → Stores user with hashed password
+
+     /logout
+       → Clears the entire session and redirects to login
+
+     /forgot-password (GET/POST)
+       → Accepts email, generates a secure token (token_urlsafe(32))
+       → Stores token in password_resets collection with 30-minute expiry
+       → Invalidates any previous unused tokens for the same email
+       → In demo mode, redirects directly to reset page (in production,
+         this would send an email)
+
+     /reset-password/<token> (GET/POST)
+       → Validates token existence and expiry (30 minutes)
+       → Accepts new password with full validation
+       → Updates user's password hash and marks token as used
+
+  D) USER DASHBOARD & PROFILE (Lines 303–377)
+
+     /dashboard
+       → Fetches user data, loans (sorted newest first), recent 20
+         transactions, latest 15 notifications, and KYC status
+       → Renders the comprehensive user_dashboard.html template
+
+     /profile
+       → Shows user info, total loan count, active loan details,
+         total transaction count
+
+     /profile/update (POST)
+       → Allows updating name and phone number with validation
+
+  E) KYC SUBMISSION (Lines 380–422)
+
+     /kyc/submit (POST)
+       → Checks if KYC is already verified
+       → Validates uploaded file (must be JPG, PNG, or WEBP, max 5 MB)
+       → Saves file to static/uploads/ with a unique filename
+       → Creates a kyc_requests document with status "pending"
+       → Updates user's kyc_status to "pending"
+       → Sends notification to user
+
+  F) LOAN APPLICATION (Lines 425–528)
+
+     /loan/apply (POST)
+       → Requires KYC verification
+       → Prevents multiple pending/active loans
+       → Collects 16 financial input fields from the form
+       → Validates all inputs via model_utils.validate_inputs()
+       → Creates a pandas DataFrame with feature engineering
+       → Runs the ML model prediction (approve/reject + probability)
+       → Calculates EMI and total payable amount using standard formula
+       → Stores a comprehensive loan document containing:
+           • User inputs
+           • Model prediction (recommendation, probability, explanation,
+             top risk features from SHAP)
+           • Bank decision (initially null — awaiting human review)
+           • Loan details (amount, tenure, interest rate, EMI, status)
+       → Loan status is set to "pending_review" (NOT auto-approved)
+       → Sends notification with model recommendation
+
+  G) LOAN PAYMENTS (Lines 531–632)
+
+     /loan/pay-emi (POST)
+       → Finds the active/overdue loan for the user
+       → Calculates actual EMI (min of regular EMI and remaining balance)
+       → Atomically deducts from user balance and credits to bank
+       → Records transaction
+       → Updates EMI count, remaining amount, next due date
+       → If all EMIs paid or remaining is zero, closes the loan
+       → Sends appropriate notification
+
+     /loan/pay-full (POST)
+       → Pays the entire remaining loan balance at once
+       → Atomic balance operations (user debit + bank credit)
+       → Closes the loan immediately
+       → Records as "loan_closure" transaction
+
+  H) MONEY TRANSFER (Lines 635–681)
+
+     /transfer (POST)
+       → Validates receiver account exists
+       → Validates amount (minimum ₹1, maximum ₹1 Crore)
+       → Prevents self-transfer
+       → Atomic operations: deducts from sender, credits to receiver
+       → Records two transaction entries (debit for sender, credit for
+         receiver)
+       → Sends notifications to both sender and receiver
+       → Supports optional "note" field (max 100 chars)
+
+  I) NOTIFICATIONS API (Lines 684–690)
+
+     /notifications/mark-read (POST)
+       → Marks all unread notifications as read for the logged-in user
+       → Returns JSON response (used via AJAX from frontend)
+
+  J) ADMIN / BANK DASHBOARD (Lines 693–918)
+
+     /admin/dashboard
+       → Requires admin role (enforced by @admin_required decorator)
+       → Fetches: bank balance, pending KYC requests, loans pending review,
+         approved loans awaiting disbursement, all recent loans (50), and
+         recent transactions (30)
+       → Enriches each record with the user's name via database lookup
+
+     /admin/kyc/approve (POST)
+       → Marks KYC as "verified" in both kyc_requests and users collections
+       → Sends success notification to user
+
+     /admin/kyc/reject (POST)
+       → Marks KYC as "rejected" with admin remarks
+       → Resets user's kyc_status to "not_submitted" (allows resubmission)
+       → Sends notification with rejection reason
+
+     /admin/loan/approve (POST)
+       → Sets loan status to "approved" and records bank decision
+       → Stores the admin's remark, account number, and timestamp
+       → Loan still requires separate disbursement step
+       → Sends notification with approval details and EMI info
+
+     /admin/loan/reject (POST)
+       → Sets loan status to "rejected" and records bank decision
+       → Stores rejection remark
+       → Sends notification with rejection reason
+
+     /admin/loan/disburse (POST)
+       → Only works for loans in "approved" status
+       → Atomically transfers loan amount from bank to user account
+       → Sets loan status to "active" with first EMI due date (30 days)
+       → Records the disbursement timestamp
+       → Records a "loan_credit" transaction
+       → Sends notification with disbursement details
+
+  K) APPLICATION STARTUP (Lines 921–952)
+     - Creates the uploads directory if it doesn't exist
+     - Calls init_db() to ensure database is initialised
+     - Pre-loads the ML model into memory for fast predictions
+     - Starts the APScheduler background job (runs every 24 hours) to
+       automatically check and process due EMIs
+     - Runs Flask dev server on port 5000 (debug mode, reloader disabled)
+
+
+--------------------------------------------------------------------------------
+4.2  utils/auth_utils.py — Authentication Utilities (88 lines)
+--------------------------------------------------------------------------------
+
+  hash_password(password)
+    → Generates a random 16-byte hex salt
+    → Uses PBKDF2-HMAC-SHA256 with 100,000 iterations
+    → Returns stored format: "salt:hash_hex"
+
+  verify_password(password, stored_hash)
+    → Splits stored hash into salt and hash
+    → Re-hashes the input password with the same salt
+    → Compares hex digests
+
+  generate_account_number()
+    → Format: "CRX" + 8 uppercase hex characters (e.g., CRX4A7F2B1D)
+    → Guaranteed unique by checking database before insertion
+
+  validate_email(email)
+    → Regex validation for standard email format
+
+  validate_phone(phone)
+    → Indian phone number format: 10 digits starting with 6-9
+
+  validate_password(password)
+    → Minimum 8 characters
+    → At least 1 uppercase, 1 lowercase, 1 digit
+    → Returns (bool, message) tuple
+
+  login_required(f)
+    → Flask decorator that checks if 'account_number' exists in session
+    → Redirects to login page with flash message if not authenticated
+
+  admin_required(f)
+    → Flask decorator that checks both authentication AND admin role
+    → Redirects to user dashboard if logged in but not admin
+
+
+--------------------------------------------------------------------------------
+4.3  utils/model_utils.py — ML Model Utilities (262 lines)
+--------------------------------------------------------------------------------
+
+  load_model()
+    → Loads model.pkl and preprocessor.pkl from the model/ directory
+    → Uses joblib.load() for deserialisation
+    → Stores in module-level global variables for caching
+
+  get_model()
+    → Lazy-loading wrapper: if model not loaded, calls load_model()
+    → Returns (model, preprocessor) tuple
+
+  validate_inputs(data)
+    → Comprehensive server-side validation for all 16 loan form fields:
+      • Age: 18–100 (integer)
+      • Credit score: 300–900
+      • Credit usage: 0–100%
+      • Income, debt, credit limit, children, family, days employed: >= 0
+      • Previous defaults and recent defaults: >= 0
+      • Gender: M or F
+      • Owns car/house: Y or N
+      • Loan amount: > 0
+      • Tenure: 3–360 months
+    → Returns (is_valid, errors_list) tuple
+
+  create_input_dataframe(data)
+    → Converts form data into a pandas DataFrame with proper types
+    → Performs FEATURE ENGINEERING:
+      • debt_to_income = yearly_debt_payments / (net_yearly_income + 1)
+      • credit_utilization = credit_limit_used_pct / 100.0
+      • family_ratio = no_of_children / (total_family_members + 1)
+    → These engineered features match what the model was trained on
+
+  predict(input_df, threshold=0.62)
+    → Runs model.predict_proba() on the input DataFrame
+    → Uses a custom threshold of 0.62 (instead of default 0.5)
+      - If probability of default >= 0.62 → predict "rejected" (high risk)
+      - If probability of default < 0.62 → predict "approved" (low risk)
+    → For approved applicants: returns a positive message
+    → For rejected applicants: generates SHAP-based explanation
+    → Returns dict with: probability, prediction, status, message,
+      explanation, top_features
+
+  get_shap_explanation(input_df)
+    → Uses SHAP TreeExplainer for the classifier within the pipeline
+    → Transforms input through the preprocessor first
+    → Calculates SHAP values for the default class (class 1)
+    → Sorts features by absolute SHAP value (descending)
+    → Returns top 3 risk features (excluding gender for fairness)
+    → Has a fallback to feature_importances_ if SHAP fails
+    → Has a final fallback to hardcoded default features
+
+  generate_explanation(top_features)
+    → Maps feature names to human-readable explanations
+    → Contains 16 predefined explanation messages for known features
+    → Falls back to generating a title-cased version for unknown features
+    → Appends a recommendation to address the identified areas
+
+
+--------------------------------------------------------------------------------
+4.4  utils/transaction_utils.py — Financial Transaction Utilities (196 lines)
+--------------------------------------------------------------------------------
+
+  calculate_emi(principal, annual_rate, tenure_months)
+    → Implements the standard EMI formula:
+      EMI = [P × R × (1+R)^N] / [(1+R)^N – 1]
+      where P = principal, R = monthly interest rate, N = tenure in months
+    → Handles edge cases: zero tenure (returns full amount), zero interest
+    → Returns EMI rounded to 2 decimal places
+
+  calculate_total_payable(emi, tenure_months)
+    → Simple calculation: EMI × number of months
+
+  disburse_loan(db, account_number, loan_amount)
+    → ATOMICALLY transfers money from bank to user:
+      1. Checks bank has sufficient funds
+      2. Uses MongoDB's $gte + $inc for atomic bank deduction
+      3. Uses $inc for atomic user balance credit
+      4. Records a "loan_credit" transaction
+    → Returns (success_bool, message_string)
+
+  deduct_emi(db, account_number, emi_amount, loan_id)
+    → ATOMICALLY deducts EMI from user and credits to bank:
+      1. Atomic user deduction (only if balance >= EMI)
+      2. Atomic bank credit
+      3. Records an "emi_payment" transaction
+    → Returns True/False based on success
+
+  pay_full_loan(db, account_number, remaining_amount, loan_id)
+    → Same pattern as deduct_emi but for full remaining amount
+    → Records a "loan_closure" transaction
+
+  get_next_emi_date()
+    → Returns datetime 30 days from now
+
+  transfer_money(db, sender_account, receiver_account, amount, note='')
+    → Validates: amount > 0, no self-transfer, receiver exists
+    → ATOMICALLY deducts from sender and credits to receiver
+    → Records TWO transactions:
+      1. "transfer_out" for sender (debit)
+      2. "transfer_in" for receiver (credit)
+    → Returns (True, receiver_name) on success or (False, error_message)
+
+  NOTE ON ATOMICITY: While each individual MongoDB update is atomic (using
+  $gte guard + $inc), the combined debit+credit is NOT wrapped in a
+  MongoDB transaction. In a production system, this should use MongoDB
+  multi-document transactions for full ACID guarantees.
+
+
+--------------------------------------------------------------------------------
+4.5  utils/notification_utils.py — Notification System (45 lines)
+--------------------------------------------------------------------------------
+
+  create_notification(db, account_number, message, notif_type='info')
+    → Inserts a notification document with: account_number, message,
+      type (info/success/warning/danger), read status (False), timestamp
+
+  get_notifications(db, account_number, limit=30)
+    → Returns the most recent notifications for a user, sorted newest first
+
+  get_unread_count(db, account_number)
+    → Returns the count of unread (read=False) notifications
+
+  mark_all_read(db, account_number)
+    → Bulk updates all unread notifications to read=True
+
+
+--------------------------------------------------------------------------------
+4.6  utils/scheduler_utils.py — Background EMI Scheduler (91 lines)
+--------------------------------------------------------------------------------
+
+  check_emi_payments(app, db)
+    → Called every 24 hours by APScheduler
+    → Runs within Flask app context (needed for session/config access)
+    → Finds all active/overdue loans where next_emi_date <= today
+    → For each due loan:
+      a) If fully paid → closes the loan + sends congratulations notification
+      b) Attempts automatic EMI deduction:
+         - Success: updates EMI count, remaining amount, next due date,
+           checks if loan is now fully closed
+         - Failure: marks loan as "overdue" and sends warning notification
+    → This enables automatic monthly EMI collection without user action
+
+
+--------------------------------------------------------------------------------
+4.7  reset_db.py — Database Reset Script (48 lines)
+--------------------------------------------------------------------------------
+  → Drops the entire "credit_risk_db" database
+  → Creates fresh bank account with ₹100 Crore (1,000,000,000)
+  → Creates default admin user (CRXADMIN001, admin@cradix.com, Admin@123)
+  → Creates unique indexes on account_number and email
+  → Verifies admin password works correctly
+  → Prints confirmation messages
+
+
+--------------------------------------------------------------------------------
+4.8  fix_admin.py — Admin Account Repair Script (33 lines)
+--------------------------------------------------------------------------------
+  → Deletes ALL admin accounts
+  → Creates a fresh admin account with known credentials
+  → Verifies the password hash works
+  → Used when admin login breaks due to corrupt data
+
+
+--------------------------------------------------------------------------------
+4.9  templates/ — HTML Templates (8 files)
+--------------------------------------------------------------------------------
+
+  base.html
+    → Base layout with common HTML structure, CSS/JS imports
+    → Defines block areas that child templates extend
+
+  login.html
+    → Role selector toggle (User / Admin)
+    → Email or Account Number field
+    → Password field with show/hide toggle (eye icon)
+    → Links to Register and Forgot Password
+
+  register.html
+    → Name, Email, Phone, Password, Confirm Password fields
+    → Client-side and server-side validation
+    → Link back to Login
+
+  forgot_password.html
+    → Email input for password reset request
+    → Generates secure token and redirects to reset page
+
+  reset_password.html
+    → Token-based password reset form
+    → New password + confirm password with validation
+
+  user_dashboard.html (~35 KB — the largest template)
+    → Multi-tab dashboard with the following sections:
+      1. OVERVIEW TAB: Account info, balance, KYC status, quick stats
+      2. LOAN APPLICATION TAB: 16-field loan form with dropdowns
+      3. MY LOANS TAB: List of all user's loans with status, details modal
+         showing full AI prediction + bank decision + financial summary
+      4. SEND MONEY TAB: Peer-to-peer transfer form
+      5. TRANSACTIONS TAB: Complete transaction history
+      6. NOTIFICATIONS TAB: All notifications with read/unread status
+    → Notification bell with unread count badge in the header
+
+  bank_dashboard.html (~17 KB)
+    → Admin-only dashboard with tabs:
+      1. OVERVIEW: Bank balance, total stats
+      2. KYC REQUESTS: Pending KYC submissions with approve/reject buttons
+      3. LOAN REVIEW: Loans pending review — shows AI recommendation,
+         probability score, explanation, top risk factors. Admin can
+         approve or reject with a mandatory remark field.
+      4. DISBURSEMENT: Approved loans ready for fund transfer
+      5. ALL LOANS: Complete loan history with status, AI prediction
+         column and bank decision column
+      6. TRANSACTIONS: Recent transaction log
+
+  profile.html
+    → Displays account number, name, email, phone
+    → Edit name and phone
+    → Shows loan statistics and account creation date
+
+
+--------------------------------------------------------------------------------
+4.10  static/ — Static Assets
+--------------------------------------------------------------------------------
+
+  css/style.css
+    → Dark-themed stylesheet for the entire application
+    → Custom Bootstrap overrides
+    → Responsive design rules
+
+  js/app.js
+    → Frontend JavaScript for:
+      • Form validation
+      • Modal interactions (loan detail popups)
+      • Notification mark-as-read AJAX calls
+      • UI animations and transitions
+      • Tab switching logic
+
+  uploads/
+    → Stores KYC photo files uploaded by users
+    → Files are named: {account_number}_{timestamp}.{extension}
+
+
+================================================================================
+5. DATABASE DESIGN (MongoDB Collections)
+================================================================================
+
+Database Name: credit_risk_db
+
+  ┌─────────────────────┬────────────────────────────────────────────────┐
+  │ Collection          │ Purpose & Key Fields                          │
+  ├─────────────────────┼────────────────────────────────────────────────┤
+  │ users               │ All user accounts                             │
+  │                     │ Fields: account_number (unique), name, email   │
+  │                     │ (unique), phone, password_hash, role           │
+  │                     │ (user/admin), kyc_status, user_balance,        │
+  │                     │ profile, created_at                            │
+  ├─────────────────────┼────────────────────────────────────────────────┤
+  │ bank_account        │ Single document — the bank's master account    │
+  │                     │ Fields: total_balance, created_at              │
+  ├─────────────────────┼────────────────────────────────────────────────┤
+  │ kyc_requests        │ KYC photo submissions                         │
+  │                     │ Fields: account_number, photo (filename),      │
+  │                     │ status (pending/verified/rejected),            │
+  │                     │ remarks, submitted_at                          │
+  ├─────────────────────┼────────────────────────────────────────────────┤
+  │ loan_applications   │ Loan data — the most complex collection       │
+  │                     │ Contains three nested objects:                 │
+  │                     │   inputs: all 16 user-provided fields          │
+  │                     │   model_prediction: {recommendation,           │
+  │                     │     probability, message, explanation,          │
+  │                     │     top_features}                              │
+  │                     │   bank_decision: {status, remark,              │
+  │                     │     decided_by, decided_at}                    │
+  │                     │   loan_details: {loan_amount, tenure_months,   │
+  │                     │     interest_rate, emi_amount, total_payable,  │
+  │                     │     remaining_amount, emis_paid, status,       │
+  │                     │     next_emi_date, disbursed_at}               │
+  ├─────────────────────┼────────────────────────────────────────────────┤
+  │ transactions        │ All money movements                           │
+  │                     │ Types: loan_credit, emi_payment,               │
+  │                     │ loan_closure, transfer_out, transfer_in        │
+  │                     │ Fields: account_number, type, amount,          │
+  │                     │ description, timestamp, loan_id (optional),    │
+  │                     │ to_account/from_account (for transfers)        │
+  ├─────────────────────┼────────────────────────────────────────────────┤
+  │ notifications       │ User notifications                            │
+  │                     │ Fields: account_number, message, type          │
+  │                     │ (info/success/warning/danger), read (bool),    │
+  │                     │ created_at                                     │
+  ├─────────────────────┼────────────────────────────────────────────────┤
+  │ password_resets      │ Secure password reset tokens                  │
+  │                     │ Fields: email, token, created_at, used (bool)  │
+  │                     │ Tokens expire after 30 minutes                 │
+  └─────────────────────┴────────────────────────────────────────────────┘
+
+  Indexes:
+    → users.account_number — UNIQUE
+    → users.email — UNIQUE
+
+
+================================================================================
+6. ML MODEL PIPELINE — HOW THE AI WORKS
+================================================================================
+
+Step 1: MODEL TRAINING (done offline in creditriskModel.ipynb)
+  → Training data: train.csv (~4.6 MB, thousands of records)
+  → Each record represents a person with their financial attributes and
+    whether they eventually defaulted on their loan (target variable)
+  → The notebook performs:
+    a) Data loading and exploration (EDA)
+    b) Feature engineering:
+       - debt_to_income ratio
+       - credit_utilization ratio
+       - family_ratio
+    c) Data preprocessing:
+       - Numeric features: scaling/normalisation
+       - Categorical features: encoding (e.g., gender, car/house ownership)
+    d) Model training (likely Random Forest or Gradient Boosting classifier)
+    e) Model evaluation on test.csv
+    f) Export model.pkl and preprocessor.pkl using joblib
+
+Step 2: MODEL LOADING (at application startup)
+  → model_utils.load_model() deserialises both .pkl files
+  → Model is cached in memory (loaded once, used for all predictions)
+  → Model is a scikit-learn Pipeline with named steps including a
+    'classifier' step
+
+Step 3: PREDICTION (when user applies for a loan)
+  → User's 16 form fields are validated (validate_inputs)
+  → A pandas DataFrame is created with feature engineering (create_input_dataframe)
+  → The model's predict_proba() gives the probability of default
+  → A threshold of 0.62 is applied:
+    • Probability >= 0.62 → Model recommends REJECT (high default risk)
+    • Probability < 0.62  → Model recommends APPROVE (acceptable risk)
+  → The 0.62 threshold (instead of 0.5) makes the model more conservative,
+    requiring higher confidence before approving
+
+Step 4: EXPLAINABILITY (SHAP — for rejected applications)
+  → SHAP TreeExplainer is applied to the classifier
+  → The preprocessor transforms the input for SHAP analysis
+  → SHAP values show which features influenced the prediction most
+  → Top 3 contributing features are extracted (excluding gender for fairness)
+  → Features are mapped to human-readable explanations (e.g.,
+    "Your credit score is below the required threshold")
+  → Fallback chain:
+    1. SHAP TreeExplainer → 2. feature_importances_ → 3. hardcoded defaults
+
+Step 5: HUMAN REVIEW (bank admin makes final decision)
+  → The AI's recommendation, probability, explanation, and top features
+    are displayed to the admin on the Loan Review tab
+  → Admin clicks Approve or Reject and enters a remark
+  → The bank_decision field is updated with the human decision
+  → Both the AI's recommendation and the bank's decision are visible
+    to the user — providing full transparency
+
+
+INPUT FEATURES (16 fields collected from user):
+  1.  age                    — Applicant's age (18–100)
+  2.  gender                 — M or F
+  3.  owns_car               — Y or N
+  4.  owns_house             — Y or N
+  5.  no_of_children         — Number of children
+  6.  net_yearly_income      — Annual income in ₹
+  7.  no_of_days_employed    — Total days employed
+  8.  occupation_type        — Type of occupation
+  9.  total_family_members   — Total family dependents
+  10. migrant_worker         — 0 (No) or 1 (Yes)
+  11. yearly_debt_payments   — Annual debt obligations in ₹
+  12. credit_limit           — Existing credit limit in ₹
+  13. credit_limit_used_pct  — Percentage of credit limit used (0–100%)
+  14. credit_score           — Credit score (300–900)
+  15. prev_defaults          — Number of previous defaults
+  16. default_in_last_6months — Defaults in last 6 months
+
+ENGINEERED FEATURES (computed automatically):
+  17. debt_to_income         = yearly_debt_payments / (net_yearly_income + 1)
+  18. credit_utilization     = credit_limit_used_pct / 100.0
+  19. family_ratio           = no_of_children / (total_family_members + 1)
+
+
+================================================================================
+7. LOAN LIFECYCLE — COMPLETE WORKFLOW
+================================================================================
+
+  ┌──────────────────────────────────────────────────────────────────────┐
+  │                        COMPLETE LOAN LIFECYCLE                      │
+  ├──────────────────────────────────────────────────────────────────────┤
+  │                                                                      │
+  │  1. User registers → Account created (CRX-XXXXXXXX)                 │
+  │                       Random balance ₹500–4000 assigned              │
+  │                                                                      │
+  │  2. User submits KYC → Photo uploaded → Status: "pending"            │
+  │                                                                      │
+  │  3. Admin reviews KYC → Approves or Rejects                          │
+  │     → If approved: kyc_status = "verified"                           │
+  │     → If rejected: kyc_status = "not_submitted" (can resubmit)       │
+  │                                                                      │
+  │  4. User applies for loan (16 fields) → ML model runs                │
+  │     → AI recommendation generated (approve/reject + probability)     │
+  │     → SHAP explanation generated for rejected cases                  │
+  │     → EMI and total payable calculated                               │
+  │     → Loan status: "pending_review"                                  │
+  │                                                                      │
+  │  5. Admin reviews loan → Sees AI recommendation + explanation         │
+  │     → Admin approves or rejects WITH a remark                        │
+  │     → Loan status: "approved" or "rejected"                          │
+  │                                                                      │
+  │  6. Admin disburses approved loan                                    │
+  │     → Bank balance decreases by loan amount                          │
+  │     → User balance increases by loan amount                          │
+  │     → Transaction recorded (type: loan_credit)                       │
+  │     → Loan status: "active"                                          │
+  │     → First EMI date set (30 days from disbursement)                 │
+  │                                                                      │
+  │  7. User pays EMIs monthly                                           │
+  │     → Manual payment via dashboard OR automatic via scheduler        │
+  │     → Each EMI: user balance decreases, bank balance increases       │
+  │     → Transaction recorded (type: emi_payment)                       │
+  │     → If balance insufficient → loan status: "overdue"               │
+  │                                                                      │
+  │  8. Loan closure                                                     │
+  │     → All EMIs paid OR user pays full remaining amount               │
+  │     → Loan status: "closed"                                          │
+  │     → Transaction recorded (type: loan_closure if full payment)      │
+  │                                                                      │
+  └──────────────────────────────────────────────────────────────────────┘
+
+  LOAN STATUS FLOW:
+    pending_review → approved → active → closed
+                   ↘ rejected     ↘ overdue → (can recover to active)
+
+
+================================================================================
+8. SECURITY FEATURES
+================================================================================
+
+  1. PASSWORD HASHING
+     → PBKDF2-HMAC-SHA256 with 100,000 iterations
+     → Random 16-byte salt per password
+     → Passwords are NEVER stored in plaintext
+
+  2. SESSION MANAGEMENT
+     → Flask's built-in secure session (signed cookies)
+     → Secret key is either from environment variable or randomly generated
+     → Session stores: account_number, name, role
+
+  3. ROLE-BASED ACCESS CONTROL
+     → @login_required decorator: blocks unauthenticated access
+     → @admin_required decorator: blocks non-admin access
+     → Role validation at login: users cannot access admin routes and
+       admins are forced to use admin login flow
+
+  4. PASSWORD RESET SECURITY
+     → Tokens generated with secrets.token_urlsafe(32) (cryptographically
+       secure random)
+     → Tokens expire after 30 minutes
+     → Old tokens are invalidated when a new one is generated
+     → Tokens are single-use (marked as "used" after reset)
+
+  5. INPUT VALIDATION
+     → Server-side validation for ALL user inputs
+     → Email format regex validation
+     → Phone number validation (Indian format)
+     → Password strength requirements
+     → Loan form: 16 fields individually validated with type checking
+       and range validation
+     → File upload: type checking (JPG/PNG/WEBP only) and size limit (5 MB)
+
+  6. FILE UPLOAD SECURITY
+     → werkzeug.utils.secure_filename() sanitises filenames
+     → Allowed extensions whitelist
+     → Max content length enforcement (5 MB)
+
+  7. ATOMIC FINANCIAL OPERATIONS
+     → All balance changes use MongoDB's $inc operator with $gte guard
+     → Prevents race conditions where balance could go negative
+     → Each financial operation records a transaction for audit trail
+
+
+================================================================================
+9. INTEREST RATE AND EMI CALCULATION
+================================================================================
+
+  Annual Interest Rate: 10.5% (configurable in app.py)
+
+  EMI Formula (Reducing Balance Method):
+    EMI = [P × R × (1+R)^N] / [(1+R)^N – 1]
+
+    Where:
+      P = Principal (loan amount)
+      R = Monthly interest rate = 10.5 / (12 × 100) = 0.00875
+      N = Tenure in months
+
+  Example:
+    Loan Amount: ₹1,00,000
+    Tenure: 12 months
+    Monthly Rate: 0.00875
+
+    EMI = [100000 × 0.00875 × (1.00875)^12] / [(1.00875)^12 – 1]
+    EMI ≈ ₹8,815.22
+
+    Total Payable = ₹8,815.22 × 12 = ₹1,05,782.64
+    Total Interest = ₹5,782.64
+
+
+================================================================================
+10. NOTIFICATION SYSTEM
+================================================================================
+
+  Notifications are generated for the following events:
+
+  FOR USERS:
+    → KYC submitted (info)
+    → KYC approved (success)
+    → KYC rejected with reason (danger)
+    → Loan application submitted with AI recommendation (info)
+    → Loan approved by bank with remark (success)
+    → Loan rejected by bank with remark (danger)
+    → Loan disbursed with first EMI date (success)
+    → EMI paid successfully with count (success)
+    → EMI auto-deducted by scheduler (success)
+    → EMI failed — insufficient balance (danger)
+    → Full loan repayment completed (success)
+    → Money sent to another user (success)
+    → Money received from another user (success)
+
+  FOR ADMINS:
+    → (Admins view pending items on their dashboard tabs)
+
+  The notification bell in the header shows the unread count as a badge.
+  Clicking the bell marks all notifications as read via an AJAX call.
+
+
+================================================================================
+11. BACKGROUND SCHEDULER
+================================================================================
+
+  The APScheduler runs a background job every 24 hours:
+
+    Job: check_emi_payments(app, db)
+    Interval: 24 hours
+    ID: 'emi_checker'
+
+  What it does:
+    1. Finds all loans with status "active" or "overdue" where the
+       next_emi_date has passed
+    2. For each due loan:
+       a. If fully paid → marks as "closed"
+       b. Attempts automatic EMI deduction from user balance
+       c. If successful → updates loan state, schedules next EMI (30 days)
+       d. If failed (insufficient balance) → marks loan as "overdue"
+    3. Sends appropriate notifications for each action
+
+  This ensures that even if a user doesn't manually pay, the system
+  attempts to collect EMIs automatically.
+
+
+================================================================================
+12. HOW TO RUN THE PROJECT
+================================================================================
+
+  Prerequisites:
+    → Python 3.10 or above installed
+    → MongoDB Community Edition installed and running
+    → pip (Python package manager)
+
+  Steps:
+    1. Open terminal in the project directory
+
+    2. Install dependencies:
+       pip install -r requirements.txt
+
+    3. Reset database (creates admin account):
+       python reset_db.py
+
+    4. Start the application:
+       python app.py
+
+    5. Open browser and go to:
+       http://127.0.0.1:5000
+
+  Default Admin Credentials:
+    → Email: admin@cradix.com
+    → Password: Admin@123
+    → Role: Select "Admin" on login page
+
+
+================================================================================
+13. API ROUTES SUMMARY
+================================================================================
+
+  PUBLIC ROUTES (No login required):
+  ┌──────────────────────────────────┬────────┬──────────────────────────┐
+  │ URL                              │ Method │ Purpose                  │
+  ├──────────────────────────────────┼────────┼──────────────────────────┤
+  │ /                                │ GET    │ Redirect to dashboard    │
+  │ /login                           │ G/P    │ User/Admin login         │
+  │ /register                        │ G/P    │ New user registration    │
+  │ /logout                          │ GET    │ Clear session & logout   │
+  │ /forgot-password                 │ G/P    │ Request password reset   │
+  │ /reset-password/<token>          │ G/P    │ Reset password with token│
+  └──────────────────────────────────┴────────┴──────────────────────────┘
+
+  USER ROUTES (@login_required):
+  ┌──────────────────────────────────┬────────┬──────────────────────────┐
+  │ URL                              │ Method │ Purpose                  │
+  ├──────────────────────────────────┼────────┼──────────────────────────┤
+  │ /dashboard                       │ GET    │ User dashboard           │
+  │ /profile                         │ GET    │ View profile             │
+  │ /profile/update                  │ POST   │ Update name/phone        │
+  │ /kyc/submit                      │ POST   │ Submit KYC photo         │
+  │ /loan/apply                      │ POST   │ Apply for loan           │
+  │ /loan/pay-emi                    │ POST   │ Pay monthly EMI          │
+  │ /loan/pay-full                   │ POST   │ Pay full remaining loan  │
+  │ /transfer                        │ POST   │ Send money to user       │
+  │ /notifications/mark-read         │ POST   │ Mark notifications read  │
+  └──────────────────────────────────┴────────┴──────────────────────────┘
+
+  ADMIN ROUTES (@admin_required):
+  ┌──────────────────────────────────┬────────┬──────────────────────────┐
+  │ URL                              │ Method │ Purpose                  │
+  ├──────────────────────────────────┼────────┼──────────────────────────┤
+  │ /admin/dashboard                 │ GET    │ Bank admin dashboard     │
+  │ /admin/kyc/approve               │ POST   │ Approve KYC              │
+  │ /admin/kyc/reject                │ POST   │ Reject KYC               │
+  │ /admin/loan/approve              │ POST   │ Approve loan with remark │
+  │ /admin/loan/reject               │ POST   │ Reject loan with remark  │
+  │ /admin/loan/disburse             │ POST   │ Disburse approved loan   │
+  └──────────────────────────────────┴────────┴──────────────────────────┘
+
+
+================================================================================
+14. KEY DESIGN DECISIONS
+================================================================================
+
+  1. AI AS ADVISOR, NOT DECISION-MAKER
+     → The ML model provides a recommendation, but a human bank admin
+       makes the final lending decision. This design ensures:
+       - Regulatory compliance (many jurisdictions require human oversight)
+       - Fairness (admin can override biased model predictions)
+       - Transparency (both AI and human decisions are recorded and shown)
+
+  2. EXPLAINABLE AI (XAI)
+     → SHAP explanations tell the user WHY the AI recommended rejection
+     → Gender is explicitly excluded from explanations (fairness constraint)
+     → Human-readable explanations are generated from feature names
+
+  3. CONSERVATIVE THRESHOLD (0.62)
+     → The model uses a 0.62 probability threshold instead of 0.5
+     → This reduces false approvals (higher precision for "approve" class)
+     → Ensures the AI only recommends approval when confidence is high
+
+  4. ATOMIC FINANCIAL OPERATIONS
+     → All money movements use MongoDB's atomic $inc with $gte guard
+     → Prevents negative balances and race conditions
+     → Every operation creates an audit trail (transaction record)
+
+  5. ROLE-BASED ACCESS SEPARATION
+     → Users and admins have completely separate dashboards and permissions
+     → An admin cannot accidentally access user features and vice versa
+     → Login enforces matching role selection
+
+  6. NOTIFICATION-DRIVEN UX
+     → Every significant action generates a notification
+     → Users always know the status of their KYC, loans, and transfers
+     → Real-time unread count badge in the header
+
+
+================================================================================
+15. SUMMARY
+================================================================================
+
+Cradix is a comprehensive, production-style AI-powered banking system that
+demonstrates the responsible integration of Machine Learning into financial
+decision-making. The project showcases:
+
+  • Full-stack web development (Flask + MongoDB + Bootstrap)
+  • Machine Learning model deployment (scikit-learn)
+  • Explainable AI (SHAP-based explanations)
+  • Human-in-the-loop decision-making (AI advises, human decides)
+  • Secure authentication (PBKDF2 hashing, token-based resets)
+  • Role-based access control (user vs. admin)
+  • Financial transaction management (atomic operations, EMI calculations)
+  • Background task automation (APScheduler for EMI collection)
+  • Peer-to-peer money transfers
+  • Real-time notification system
+  • KYC identity verification workflow
+
+The project demonstrates how AI can enhance banking operations while
+maintaining human oversight, transparency, and fairness in lending decisions.
+
+================================================================================
+                         Cradix — Credit Decoded. Decisions Explained.
+================================================================================
